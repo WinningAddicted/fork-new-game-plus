@@ -71,7 +71,10 @@ function calibrate(req: AiRequest, output: AnyOutput): AnyOutput {
 export async function runPipeline(req: AiRequest, deps: PipelineDeps): Promise<AiOutcome> {
   const metrics: CallMetrics = { generatorMs: [], judgeMs: [], tokens: 0 };
   const trace: CallTrace[] = [];
-  const { onStage = () => {}, generatorTimeoutMs = 40_000, judgeTimeoutMs = 8_000, models = { generator: "", judge: "" } } = deps;
+  // A real year's worth of evidence (100+ records) takes Gemini well past 40s even with low thinking.
+  // 90s gives it real room; a repair cycle (a second generate+judge pass) can then run past the route's
+  // own maxDuration=120 on Vercel, so raise that too if repairs start timing out there in practice.
+  const { onStage = () => {}, generatorTimeoutMs = 90_000, judgeTimeoutMs = 8_000, models = { generator: "", judge: "" } } = deps;
 
   if (req.evidence.length < MIN_EVIDENCE[req.task]) {
     return {
