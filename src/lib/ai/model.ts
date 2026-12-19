@@ -24,8 +24,13 @@ const byStatus = (status: number): ModelError => {
   if (status === 401 || status === 403) return new ModelError("auth", "Gemini rejected the server's API key.");
   if (status === 400) return new ModelError("model", "Gemini rejected the request. Check the API key and model settings.");
   if (status === 404) return new ModelError("model", "The configured Gemini model was not found.");
-  return new ModelError("unavailable", "Gemini is not responding right now.");
+  return new ModelError("unavailable", `Gemini is busy or having trouble right now (HTTP ${status}). Wait a moment and try again.`);
 };
+
+/** Statuses Google uses for a temporary overload; a short wait usually clears them. */
+const TRANSIENT = new Set([500, 502, 503, 504]);
+const BACKOFF_MS = [1_500, 4_000];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface GeminiBody {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -67,17 +72,27 @@ export function geminiModel(apiKey: string, model: string): ModelCall {
         }),
       });
     let body: GeminiBody;
-    let tried = 0;
+    let step = 0;
     try {
       let res: Response;
-      do res = await post(attempts[tried++]);
-      while (res.status === 400 && tried < attempts.length);
+      let waits = 0;
+      for (;;) {
+        res = await post(attempts[step]);
+        // 400: the request shape was refused, so loosen it. 5xx: Google is overloaded, so wait and resend
+        // the same request, but only while enough of the deadline is left for the retry to finish.
+        if (res.status === 400 && step < attempts.length - 1) { step++; continue; }
+        if (TRANSIENT.has(res.status) && waits < BACKOFF_MS.length && deadline - Date.now() > BACKOFF_MS[waits] + 10_000) {
+          await sleep(BACKOFF_MS[waits++]);
+          continue;
+        }
+        break;
+      }
       if (!res.ok) throw byStatus(res.status);
       body = await res.json();
     } catch (e) {
       if (e instanceof ModelError) throw e;
       if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        throw new ModelError("timeout", tried > 1 ? `Gemini took too long to reply, after ${tried - 1} ${tried === 2 ? "retry" : "retries"} with a simpler request.` : "Gemini took too long to reply.");
+        throw new ModelError("timeout", step > 0 ? `Gemini took too long to reply, after ${step} ${step === 1 ? "retry" : "retries"} with a simpler request.` : "Gemini took too long to reply.");
       }
       throw new ModelError("unavailable", "Gemini could not be reached.");
     }

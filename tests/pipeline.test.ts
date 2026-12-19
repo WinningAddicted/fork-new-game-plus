@@ -177,6 +177,36 @@ describe("Gemini transport", () => {
     expect(bodies[2]).not.toContain("thinkingConfig");
     vi.unstubAllGlobals();
   });
+  it("waits and resends when Gemini is briefly overloaded", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    vi.stubGlobal("fetch", async () => (++n === 1 ? new Response("", { status: 503 }) : ok()));
+    const run = geminiModel("k", "m")(prompt, {}, 60_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(run).resolves.toEqual({ text: "{}", tokens: 5 });
+    expect(n).toBe(2);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it("gives up after two waits on a lasting overload and names the status", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    vi.stubGlobal("fetch", async () => (n++, new Response("", { status: 503 })));
+    const run = geminiModel("k", "m")(prompt, {}, 60_000);
+    const check = expect(run).rejects.toMatchObject({ code: "unavailable", message: expect.stringContaining("HTTP 503") });
+    await vi.advanceTimersByTimeAsync(6_000);
+    await check;
+    expect(n).toBe(3);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it("does not wait on an overload when too little of the deadline is left", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => (n++, new Response("", { status: 503 })));
+    await expect(geminiModel("k", "m")(prompt, {}, 5_000)).rejects.toMatchObject({ code: "unavailable" });
+    expect(n).toBe(1);
+    vi.unstubAllGlobals();
+  });
   it("says when a timeout came after a retry", async () => {
     let n = 0;
     vi.stubGlobal("fetch", async () => {
