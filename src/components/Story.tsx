@@ -17,9 +17,10 @@ import { useStore } from "./store";
 import { Failure, Progress } from "./ui";
 
 export function Chronicle({ go }: { go: (id: StageId) => void }) {
-  const { ws, dispatch, ask, busy, status } = useStore();
+  const { ws, dispatch, ask, busy, status, deleteAll } = useStore();
   const [failure, setFailure] = useState<AiOutcome | null>(null);
   const [copied, setCopied] = useState("");
+  const [confirmNew, setConfirmNew] = useState(false);
   const receipt = storyReceipt(ws);
   const story = ws.story;
   const text = story ? story.sections.filter((s) => s.included).map((s) => `${s.heading}\n\n${s.text}`).join("\n\n") : "";
@@ -92,6 +93,20 @@ export function Chronicle({ go }: { go: (id: StageId) => void }) {
             </div>
             <p role="status" className="mt-2 text-moss">{copied}</p>
           </div>
+        </section>
+      )}
+      {ready && (
+        <section className="panel border-rule p-5">
+          <h3>Play again</h3>
+          <p className="mt-1 text-dusk">This clears {ws.year}&apos;s records from this browser so you can start a new year from scratch. It cannot be undone.</p>
+          {confirmNew ? (
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" className="btn border-ember text-ember" onClick={() => deleteAll()}>Yes, start a new year</button>
+              <button type="button" className="btn" onClick={() => setConfirmNew(false)}>Keep this year</button>
+            </div>
+          ) : (
+            <button type="button" className="btn mt-3" onClick={() => setConfirmNew(true)}>Start a new year</button>
+          )}
         </section>
       )}
       </div>
