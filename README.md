@@ -85,7 +85,7 @@ npm run dev
 | Variable | Purpose |
 |---|---|
 | `GEMINI_API_KEY` | Server only. Never prefix with `NEXT_PUBLIC_`. |
-| `GEMINI_GENERATOR_MODEL` | Default `gemini-3.8-flash` |
+| `GEMINI_GENERATOR_MODEL` | Default `gemini-3-flash-preview` |
 | `GEMINI_JUDGE_MODEL` | Default `gemini-3.5-flash-lite` |
 | `GEMINI_JUDGE_TIMEOUT_MS` | Default 8000. The Judge fails closed on timeout. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Optional Upstash Redis for shared rate limits |

@@ -5,7 +5,7 @@ import { loadEnv } from "./env.mjs";
 loadEnv();
 const key = process.env.GEMINI_API_KEY;
 const models = {
-  Generator: process.env.GEMINI_GENERATOR_MODEL || "gemini-3.8-flash",
+  Generator: process.env.GEMINI_GENERATOR_MODEL || "gemini-3-flash-preview",
   Judge: process.env.GEMINI_JUDGE_MODEL || "gemini-3.5-flash-lite",
 };
 if (!key) {

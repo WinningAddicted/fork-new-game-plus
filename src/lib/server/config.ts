@@ -1,7 +1,7 @@
 import "server-only";
 
 /** Both IDs come from Google's public model list; confirm them with `npm run check:models`. */
-const DEFAULTS = { generator: "gemini-3.8-flash", judge: "gemini-3.5-flash-lite" };
+const DEFAULTS = { generator: "gemini-3-flash-preview", judge: "gemini-3.5-flash-lite" };
 
 export function aiConfig() {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || null;
