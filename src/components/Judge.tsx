@@ -42,7 +42,7 @@ export function TraceButton({ task }: { task: Task }) {
       <button type="button" className="btn btn-small" onClick={() => setOpen(true)}>See the AI call</button>
       {open && (
         <Dialog wide title="The AI call" onClose={() => setOpen(false)}>
-          <p className="note mb-4">This is the real exchange with Gemini{view.cached ? ", reused because your input has not changed" : ""}. Text that failed verification is never shown.</p>
+          <p className="note mb-4">This is the real exchange with Gemini{view.cached ? ", reused because your input has not changed" : ""}. A response that failed verification is hidden. The failed checks are listed at the end and may quote a short excerpt.</p>
           <ol className="space-y-6">
             {view.trace.map((t, i) => (
               <li key={i}>
@@ -57,6 +57,10 @@ export function TraceButton({ task }: { task: Task }) {
               </li>
             ))}
           </ol>
+          <h3 className="mt-6">How it ended</h3>
+          <p className="text-dusk">{view.outcome.status === "delivered" ? "Delivered" : view.outcome.status === "withheld" ? "Withheld" : "Unavailable"}</p>
+          <p>{view.outcome.reason}</p>
+          {view.outcome.details.length > 0 && <ul className="mt-1 list-disc pl-5 text-dusk">{view.outcome.details.map((d) => <li key={d}>{d}</li>)}</ul>}
         </Dialog>
       )}
     </>

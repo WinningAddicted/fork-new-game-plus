@@ -11,10 +11,12 @@ import { drawCard } from "./card";
 import { download } from "./download";
 import { Citations } from "./Evidence";
 import { JudgeBadge, TraceButton } from "./Judge";
+import { stageOf, type StageId } from "./run";
+import { StageFoot, StageHead } from "./Stage";
 import { useStore } from "./store";
 import { Failure, Progress } from "./ui";
 
-export function Story() {
+export function Chronicle({ go }: { go: (id: StageId) => void }) {
   const { ws, dispatch, ask, busy, status } = useStore();
   const [failure, setFailure] = useState<AiOutcome | null>(null);
   const [copied, setCopied] = useState("");
@@ -44,10 +46,12 @@ export function Story() {
   };
 
   return (
-    <div className="space-y-10">
+    <>
+      <StageHead stage={stageOf("chronicle")} />
+      <div className="space-y-10">
       <section>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div><h2>A story you can share</h2><p className="note mt-1">Written only from records marked Shareable. Totals are recalculated from those records too.</p></div>
+          <div><p className="note">Written only from records marked Shareable. Totals are recalculated from those records too.</p></div>
           <div className="flex gap-2"><TraceButton task="story" /><button type="button" className="btn btn-main" disabled={busy !== null || receipt.included < 3 || status?.aiConfigured === false} onClick={write}>{story ? "Write it again" : "Write the story"}</button></div>
         </div>
         <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-rule py-4 lg:grid-cols-4">
@@ -90,6 +94,8 @@ export function Story() {
           </div>
         </section>
       )}
-    </div>
+      </div>
+      <StageFoot current="chronicle" go={go} ready={ready} hint={ready ? "Your run is complete. The story is yours to copy, download or keep." : "Write the story, read it, and approve it before sharing."} />
+    </>
   );
 }

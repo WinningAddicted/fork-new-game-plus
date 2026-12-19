@@ -2,76 +2,95 @@
 
 import { useState } from "react";
 import type { AnswerLanguage } from "@/lib/domain/types";
-import { Fork } from "./Fork";
+import { Chronicle } from "./Story";
+import { Trail } from "./Trail";
+import { Memory } from "./Memory";
 import { NewGame } from "./NewGame";
 import { Oracle } from "./Oracle";
+import { Reckoning } from "./Reckoning";
 import { Records } from "./Records";
-import { Replay } from "./Replay";
+import { isDone, STAGES, type StageId } from "./run";
+import { Rail } from "./Stage";
 import { Start } from "./Start";
 import { StoreProvider, useStore } from "./store";
-import { Story } from "./Story";
 import { Dialog } from "./ui";
 
-const VIEWS = { records: ["Records", Records], replay: ["Replay", Replay], fork: ["Fork", Fork], newgame: ["New Game+", NewGame], story: ["Story", Story] } as const;
-type View = keyof typeof VIEWS;
+const VIEW: Record<StageId, (p: { go: (id: StageId) => void }) => React.ReactNode> = {
+  guess: ({ go }) => <Memory go={go} />,
+  trail: ({ go }) => <Trail go={go} />,
+  reckoning: ({ go }) => <Reckoning go={go} />,
+  newgame: ({ go }) => <NewGame go={go} />,
+  chronicle: ({ go }) => <Chronicle go={go} />,
+};
 
 export function App() {
   return (
     <StoreProvider start={(open) => <Start open={open} />} consent={(answer) => <Consent answer={answer} />}>
-      <Shell />
+      <Run />
     </StoreProvider>
   );
 }
 
-function Shell() {
+function Run() {
   const { ws, dispatch, undo, canUndo } = useStore();
-  const [view, setView] = useState<View>(() => (ws.records.length > 5 ? "replay" : "records"));
-  const [oracleOpen, setOracleOpen] = useState(false);
-  const [about, setAbout] = useState(false);
-  const Current = VIEWS[view][1];
+  const [stage, setStage] = useState<StageId>("guess");
+  const [panel, setPanel] = useState<null | "records" | "oracle" | "settings">(null);
+  const done = new Set(STAGES.filter((s) => isDone(s.id, ws)).map((s) => s.id));
+  const finished = done.size;
+
+  const go = (id: StageId) => {
+    setStage(id);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
   return (
-    <div className="lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_25rem] lg:overflow-hidden">
+    <>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-gold focus:p-3 focus:text-night">Skip to content</a>
-      <div className="lg:overflow-y-auto">
-        <header className="sticky top-0 z-20 border-b border-rule bg-night px-5 pt-3 lg:px-10">
+      <header className="sticky top-0 z-20 border-b border-rule bg-night/95 backdrop-blur">
+        <div className="mx-auto max-w-5xl px-5 pt-3 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p className="min-w-0 truncate font-display text-2xl"><span className="text-gold">Fork</span> {ws.title}</p>
+            <div className="flex min-w-0 items-baseline gap-3">
+              <p className="min-w-0 truncate font-display text-2xl"><span className="text-gold">Fork</span> {ws.title}</p>
+              {ws.sources.some((s) => s.demo) && <span className="shrink-0 rounded-sm bg-gold px-1.5 text-sm font-bold text-night">DEMO</span>}
+            </div>
             <div className="flex items-center gap-2">
+              <span className="tabular text-dusk">{finished} of {STAGES.length} done</span>
               <button type="button" className="btn btn-small" disabled={!canUndo} onClick={undo}>Undo</button>
-              <button type="button" className="btn btn-small" onClick={() => setAbout(true)}>Settings</button>
+              <button type="button" className="btn btn-small" onClick={() => setPanel("records")}>Records</button>
+              <button type="button" className="btn btn-small" onClick={() => setPanel("settings")}>Settings</button>
             </div>
           </div>
-          <nav aria-label="Stages" className="-mx-5 mt-1 overflow-x-auto px-5">
-            <ul className="flex gap-5">
-              {(Object.keys(VIEWS) as View[]).map((v) => (
-                <li key={v}><button type="button" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)} className={`min-h-11 border-b-4 text-lg whitespace-nowrap ${view === v ? "border-gold font-bold" : "border-transparent text-dusk hover:text-vellum"}`}>{VIEWS[v][0]}</button></li>
-              ))}
-            </ul>
-          </nav>
-        </header>
-        <main id="main" key={view} className="mx-auto max-w-5xl px-5 pt-8 pb-28 lg:px-10 lg:pb-16">
-          <h1 className="sr-only">{VIEWS[view][0]}</h1>
-          {ws.sources.some((s) => s.demo) && <p className="mb-6 text-gold"><span className="rounded-sm bg-gold px-1.5 font-bold text-night">DEMO DATA</span> These records describe an invented person.</p>}
-          <Current />
-        </main>
-      </div>
-      <aside aria-label="Oracle" className={`${oracleOpen ? "fixed inset-0 z-30" : "hidden"} border-l border-rule bg-vault lg:static lg:block lg:h-dvh`}>
-        <div className="flex h-full flex-col">
-          <button type="button" className="btn m-3 mb-0 lg:hidden" onClick={() => setOracleOpen(false)}>Back to {VIEWS[view][0]}</button>
-          <div className="min-h-0 flex-1"><Oracle /></div>
+          <div className="mt-3 pb-2"><Rail current={stage} done={done} go={go} /></div>
         </div>
-      </aside>
-      {!oracleOpen && <button type="button" className="btn btn-main fixed inset-x-5 bottom-4 z-20 lg:hidden" onClick={() => setOracleOpen(true)}>Ask the Oracle</button>}
-      {about && <Settings close={() => setAbout(false)} language={ws.language} setLanguage={(language) => dispatch({ do: "set", patch: { language } })} />}
-    </div>
+      </header>
+
+      <main id="main" key={stage} className="mx-auto max-w-5xl px-5 pt-10 pb-32 lg:px-10">
+        {VIEW[stage]({ go })}
+      </main>
+
+      <button type="button" className="btn btn-main fixed right-5 bottom-5 z-20 shadow-lg" onClick={() => setPanel("oracle")}>Ask the Oracle</button>
+
+      {panel === "oracle" && (
+        <div role="dialog" aria-label="Oracle" className="fixed inset-0 z-30 flex bg-night/70">
+          <button type="button" aria-label="Close the Oracle" className="flex-1 cursor-default" onClick={() => setPanel(null)} />
+          <div className="flex h-dvh w-full flex-col border-l border-rule bg-vault sm:w-[26rem]">
+            <button type="button" className="btn m-3 mb-0" onClick={() => setPanel(null)}>Close the Oracle</button>
+            <div className="min-h-0 flex-1"><Oracle /></div>
+          </div>
+        </div>
+      )}
+      {panel === "records" && <Dialog wide title="Records" onClose={() => setPanel(null)}><Records /></Dialog>}
+      {panel === "settings" && <Settings close={() => setPanel(null)} language={ws.language} setLanguage={(language) => dispatch({ do: "set", patch: { language } })} />}
+    </>
   );
 }
 
 const DISCLOSURE = [
-  "Records are stored in this browser only. They are not encrypted, and clearing site data erases them. Avoid shared devices.",
-  "When you use an AI feature, the records relevant to it are sent through this site’s server to Google Gemini. The server does not store them.",
+  "Your records stay in this browser. There is no account, and this site keeps no copy of them on any server.",
+  "When you use an AI feature, only the records it needs pass through this site’s server to Google Gemini, which does not store them here.",
   "Excluded records are never sent. Records marked Private analysis only are never used for a story.",
-  "Google handles what it receives under its own terms. Deleting your data here does not delete anything Google has received.",
+  "Google handles what it receives under its own terms. Delete my data erases everything held here, but not what Google has already received.",
+  "Anyone who can use this browser profile can open this workspace, so finish on a shared or borrowed device by deleting your data.",
 ];
 
 function Consent({ answer }: { answer: (ok: boolean) => void }) {

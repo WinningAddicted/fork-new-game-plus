@@ -16,10 +16,10 @@
 }
 
 @layer base {
-  html { background: var(--color-night); scroll-padding-top: 6rem; }
+  html { background: var(--color-night); scroll-padding-top: 8rem; }
   body { background: var(--color-night); color: var(--color-vellum); font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.5; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 500; line-height: 1.08; text-wrap: balance; }
-  h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); }
+  h1 { font-size: clamp(2.75rem, 7vw, 4.75rem); }
   h2 { font-size: 2.125rem; }
   h3 { font-size: 1.5rem; }
   :focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
@@ -27,7 +27,7 @@
   button:disabled { cursor: not-allowed; opacity: 0.5; }
   input[type="range"] { accent-color: var(--color-gold); width: 100%; }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--color-gold); width: 1.125rem; height: 1.125rem; }
-  dialog::backdrop { background: rgb(8 13 30 / 0.75); }
+  dialog::backdrop { background: rgb(8 13 30 / 0.78); }
 }
 
 @layer components {
@@ -40,7 +40,34 @@
   .field::placeholder { color: #95a0c4; }
   .note { color: var(--color-dusk); max-width: 70ch; }
   .measure { max-width: 68ch; }
+
+  /* A bordered surface. Panels carry content; result panels carry consequence. */
+  .panel { background: var(--color-vault); border: 1px solid var(--color-rule); }
+  .panel-result { background: var(--color-vault); border: 1px solid var(--color-rule); border-top: 4px solid var(--color-gold); }
+
+  /* A finite answer the player clicks instead of typing. */
+  .choice {
+    display: block; width: 100%; text-align: left; padding: 0.625rem 0.875rem;
+    background: var(--color-vault); border: 1px solid var(--color-rule); border-radius: 3px;
+    color: var(--color-vellum); font-weight: 500; min-height: 2.75rem;
+  }
+  .choice:hover:not(:disabled) { background: var(--color-slate); border-color: #5a6da8; }
+  .choice[aria-pressed="true"] { background: var(--color-slate); border-color: var(--color-gold); box-shadow: inset 3px 0 0 var(--color-gold); }
+  .choice:disabled { opacity: 1; }
+  .choice:disabled:not([aria-pressed="true"]) { opacity: 0.45; }
+
+  /* Stage numeral: wayfinding on the path, used once per screen. */
+  .numeral { font-family: var(--font-display); font-size: 1.125rem; letter-spacing: 0.22em; color: var(--color-gold); }
+
+  .meter { height: 0.5rem; background: var(--color-slate); overflow: hidden; }
+  .meter > span { display: block; height: 100%; background: var(--color-gold); }
+
+  .tabular { font-variant-numeric: tabular-nums; }
 }
+
+/* The gold sweep that marks a value changing under the player's hand. */
+@keyframes settle { from { color: var(--color-gold); } to { color: inherit; } }
+.settles { animation: settle 420ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

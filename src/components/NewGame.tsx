@@ -2,19 +2,22 @@
 
 import { useState } from "react";
 import type { AiOutcome, Outputs } from "@/lib/ai/contract";
+import { buildCharacter } from "@/lib/analytics/character";
 import { planRequest } from "@/lib/client/requests";
-import { PLAN_SECTIONS, type PlanItem, type PlanSection } from "@/lib/domain/types";
+import { PLAN_SECTIONS, type PlanItem, type PlanSection, type StatKey } from "@/lib/domain/types";
 import { Citations, useYear } from "./Evidence";
 import { JudgeBadge, TraceButton } from "./Judge";
+import { stageOf, type StageId } from "./run";
+import { StageFoot, StageHead } from "./Stage";
 import { useStore } from "./store";
-import { Failure, formatDate, Progress } from "./ui";
+import { BasisTag, Failure, formatDate, Progress } from "./ui";
 
 const SECTION: Record<PlanSection, string> = {
   priority: "Priorities", continue: "Habits to continue", reduce: "Habits to reduce", skill: "Skills", goal: "Goals", risk: "Risks", milestone: "Monthly milestones", warning: "Early warning signs", success: "How you’ll know it worked", thirty_day: "First thirty days",
 };
 const BASIS: Record<PlanItem["basis"], string> = { evidence: "From your records", goal: "From your stated goal", assumption: "An assumption" };
 
-export function NewGame() {
+export function NewGame({ go }: { go: (id: StageId) => void }) {
   const { ws, dispatch, ask, busy, status } = useStore();
   const { records } = useYear();
   const [failure, setFailure] = useState<AiOutcome | null>(null);
@@ -35,7 +38,10 @@ export function NewGame() {
   };
   const plan = ws.plan;
   return (
-    <div className="space-y-14">
+    <>
+      <StageHead stage={stageOf("newgame")} />
+      <div className="space-y-14">
+      <CharacterSheet />
       <Quests />
       <section>
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -59,7 +65,49 @@ export function NewGame() {
         })}
         {plan && <ul className="measure mt-6 list-disc pl-5 text-dusk">{plan.caveats.map((c) => <li key={c}>{c}</li>)}</ul>}
       </section>
-    </div>
+      </div>
+      <StageFoot current="newgame" go={go} ready={plan !== null} hint={plan ? "Your plan is written. The last stage turns all of this into something you can share." : "Write the plan, or carry on and come back for it."} />
+    </>
+  );
+}
+
+/** Who the year made you, by the records. An unknown stat stays unknown. */
+function CharacterSheet() {
+  const { ws, dispatch } = useStore();
+  const { records, stats } = useYear();
+  const sheet = buildCharacter(records, stats, ws.selfReports);
+  return (
+    <section>
+      <h2>Your character</h2>
+      <p className="note mt-1">Built from the records, not from a quiz. A stat the records cannot support stays unknown, and you can rate those yourself.</p>
+      <ul className="mt-4 grid gap-x-10 lg:grid-cols-2">
+        {sheet.map((s) => {
+          const sealed = ws.seals.includes(`stat:${s.key}`);
+          return (
+            <li key={s.key} className="border-t border-rule py-4">
+              <div className="flex items-baseline justify-between gap-3"><h3>{s.name}</h3><span className={`tabular text-xl font-bold ${s.level === null ? "text-dusk" : "text-gold"}`}>{s.display}</span></div>
+              <div aria-hidden className={`my-2 h-3 ${s.level === null ? "border border-dashed border-rule" : "bg-slate"}`}>{s.level !== null && <div className="h-full bg-gold" style={{ width: `${s.level}%` }} />}</div>
+              <p><BasisTag basis={s.basis} /> {s.explanation}</p>
+              {s.evidenceIds.length > 0 && <div className="mt-2"><Citations ids={s.evidenceIds} limit={3} /></div>}
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                {s.basis !== "OBSERVED" && <SelfRating stat={s.key} name={s.name} />}
+                <button type="button" className="btn btn-small" aria-pressed={sealed} onClick={() => dispatch({ do: "apply", action: { type: sealed ? "unseal" : "seal", target: `stat:${s.key}` } })}>{sealed ? "Sealed from story" : "Seal from story"}</button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function SelfRating({ stat, name }: { stat: StatKey; name: string }) {
+  const { ws, dispatch } = useStore();
+  return (
+    <select className="field min-h-9 w-auto py-1" aria-label={`Rate your ${name.toLowerCase()} from 0 to 10`} value={ws.selfReports[stat] ?? ""} onChange={(e) => dispatch({ do: "self_report", stat, value: e.target.value === "" ? null : Number(e.target.value) })}>
+      <option value="">Rate it yourself</option>
+      {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n} out of 10</option>)}
+    </select>
   );
 }
 
@@ -102,7 +150,7 @@ function Quests() {
   return (
     <section>
       <h2>Quest log</h2>
-      {!ws.quests.length ? <p className="note mt-1">No quests yet. Open an insight in Replay, or an item in your plan, and turn it into one.</p> : (
+      {!ws.quests.length ? <p className="note mt-1">No quests yet. Turn a finding from the Reckoning, or an item in the plan below, into one.</p> : (
         <>
           <p className="note mt-1">{done} of {ws.quests.length} complete</p>
           <div aria-hidden className="mt-2 h-3 bg-slate"><div className="h-full bg-moss transition-[width]" style={{ width: `${(done / ws.quests.length) * 100}%` }} /></div>

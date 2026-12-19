@@ -32,6 +32,8 @@ export interface AiStatus {
 export interface TraceView {
   trace: CallTrace[];
   cached: boolean;
+  /** How the run ended, in words, with the checks that failed. The rejected response itself is never included. */
+  outcome: { status: string; reason: string; details: string[] };
 }
 
 interface Store {
@@ -109,7 +111,18 @@ export function StoreProvider({ children, start, consent }: ProviderProps) {
       setBusy({ task: req.task, stage: "sending" });
       const { outcome, cached } = await callAi(req, { fresh, onStage: (stage) => setBusy({ task: req.task, stage }) });
       if (!cached) dispatch({ do: "metrics", outcome });
-      setTraces((t) => ({ ...t, [req.task]: { trace: outcome.trace, cached } }));
+      setTraces((t) => ({
+        ...t,
+        [req.task]: {
+          trace: outcome.trace,
+          cached,
+          outcome: {
+            status: outcome.status,
+            reason: outcome.status === "delivered" ? `Delivered. Judge verdict: ${outcome.judge.verdict}${outcome.judge.repaired ? ", after one repair" : ""}.` : outcome.reason,
+            details: outcome.status === "withheld" ? outcome.details : [],
+          },
+        },
+      }));
       return outcome;
     } finally {
       inFlight = false;

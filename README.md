@@ -66,7 +66,7 @@ Not AI, by design: parsing, dates, totals, retrieval, privacy permissions, citat
 
 ### Privacy and data
 
-- No login and no database. Records live in this browser's IndexedDB, **unencrypted**, and are lost if site data is cleared.
+- No login and no database. Records live in this browser's IndexedDB, with no server-side copy, and are lost if site data is cleared.
 - Before the first AI request the app explains what is sent, to whom, and asks for consent. "Delete my data" clears local data. It cannot delete anything Google has received.
 - Privacy states per record: **Shareable**, **Private analysis only** (never in a story), **Excluded** (never sent). Months, stats and insights can also be sealed out of the story.
 - Story pipeline: shareable records only, contact details masked, generated, validated, judged on shareable evidence, then a **local scan** compares the text with every withheld record for copied phrases, names and amounts. Sharing stays blocked until the scan is clean and you approve. The scan can miss a paraphrase, so the app says so.

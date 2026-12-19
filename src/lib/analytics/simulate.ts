@@ -15,6 +15,8 @@ export const DEFAULT_SIMULATION: SimulationInput = {
   changes: { meeting: 0, late_work: 0, exercise: 0, spending: 0, learning: 0, personal: 0 },
   reinvest: 50,
   branch: "recorded",
+  picks: {},
+  finished: false,
 };
 
 export const CHANGE_RANGE = { min: -80, max: 100 };
@@ -70,7 +72,8 @@ export function simulate(stats: YearStats, input: SimulationInput): SimulationRe
       baseline[c] = cls ? m.hours[cls] : m.spend;
       let from = baseline[c];
       if (c === "meeting" && input.branch === "alternative" && fork?.month === m.month) from = Math.min(from, fork.typical);
-      projected[c] = from * (1 + input.changes[c] / 100);
+      const pick = input.picks?.[m.month]?.changes[c] ?? 0;
+      projected[c] = from * Math.max(0, 1 + (input.changes[c] + pick) / 100);
     }
     const freed = Math.max(0, baseline.meeting + baseline.late_work - projected.meeting - projected.late_work);
     const focusGained = (freed * input.reinvest) / 100;

@@ -81,7 +81,7 @@ export function Start({ open }: { open: (ws: Workspace) => void }) {
           </select>
         </label>
         <button className="btn btn-main w-full">Begin</button>
-        <p className="text-dusk">No account. Records stay in this browser, unencrypted, until you delete them or clear site data. Nothing goes to Google Gemini until you agree.</p>
+        <p className="text-dusk">No account. Records stay in this browser until you delete them or clear site data. Nothing goes to Google Gemini until you agree.</p>
       </form>
     </main>
   );

@@ -171,6 +171,13 @@ export interface Fact {
 export const CONTROLS = ["meeting", "late_work", "exercise", "spending", "learning", "personal"] as const;
 export type Control = (typeof CONTROLS)[number];
 
+/** One choice taken at one stop on the trail. The changes are percent, per control, for that month only. */
+export interface TrailPick {
+  id: string;
+  label: string;
+  changes: Partial<Record<Control, number>>;
+}
+
 export interface SimulationInput {
   /** Percent change per control, -80..100. */
   changes: Record<Control, number>;
@@ -178,6 +185,10 @@ export interface SimulationInput {
   reinvest: number;
   /** When on, the fork month's meeting hours are capped at the typical month. */
   branch: "recorded" | "alternative";
+  /** Choices made on the trail, by month number. A month with no pick is lived as recorded. */
+  picks?: Record<number, TrailPick>;
+  /** True once the player has reached the end of the trail. */
+  finished?: boolean;
 }
 
 export const STATS = ["energy", "focus", "wealth", "health", "relationships", "craft"] as const;
