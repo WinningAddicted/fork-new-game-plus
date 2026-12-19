@@ -129,16 +129,31 @@ describe("Gemini transport", () => {
     await expect(geminiModel("k", "m")(prompt, {}, 1000)).rejects.toMatchObject({ code });
     vi.unstubAllGlobals();
   });
-  it("retries once as plain JSON when Gemini rejects the constrained request", async () => {
+  const ok = () => Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: { totalTokenCount: 5 } });
+  it("retries as plain JSON, keeping low thinking, when Gemini rejects the schema", async () => {
     const bodies: string[] = [];
-    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
-      bodies.push(String(init.body));
-      return bodies.length === 1 ? new Response("", { status: 400 }) : Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: { totalTokenCount: 5 } });
-    });
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => (bodies.push(String(init.body)), bodies.length === 1 ? new Response("", { status: 400 }) : ok()));
     await expect(geminiModel("k", "gemini-3.8-flash")(prompt, { type: "object" }, 1000)).resolves.toEqual({ text: "{}", tokens: 5 });
     expect(bodies[0]).toContain("responseJsonSchema");
     expect(bodies[1]).not.toContain("responseJsonSchema");
-    expect(bodies[1]).not.toContain("thinkingConfig");
+    expect(bodies[1]).toContain('"thinkingLevel":"low"');
+    vi.unstubAllGlobals();
+  });
+  it("drops the thinking setting only as a last resort", async () => {
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => (bodies.push(String(init.body)), bodies.length < 3 ? new Response("", { status: 400 }) : ok()));
+    await expect(geminiModel("k", "gemini-3.8-flash")(prompt, { type: "object" }, 1000)).resolves.toEqual({ text: "{}", tokens: 5 });
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).not.toContain("thinkingConfig");
+    vi.unstubAllGlobals();
+  });
+  it("says when a timeout came after a retry", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => {
+      if (++n === 1) return new Response("", { status: 400 });
+      throw Object.assign(new Error("t"), { name: "TimeoutError" });
+    });
+    await expect(geminiModel("k", "gemini-3.8-flash")(prompt, {}, 1000)).rejects.toMatchObject({ code: "timeout", message: expect.stringContaining("after 1 retry") });
     vi.unstubAllGlobals();
   });
   it("gives up after that one retry", async () => {
@@ -146,6 +161,9 @@ describe("Gemini transport", () => {
     vi.stubGlobal("fetch", async () => (calls++, new Response("", { status: 400 })));
     await expect(geminiModel("k", "m")(prompt, {}, 1000)).rejects.toMatchObject({ code: "model" });
     expect(calls).toBe(2);
+    calls = 0;
+    await expect(geminiModel("k", "gemini-3.8-flash")(prompt, {}, 1000)).rejects.toMatchObject({ code: "model" });
+    expect(calls).toBe(3);
     vi.unstubAllGlobals();
   });
   it("stops waiting at the timeout", async () => {
