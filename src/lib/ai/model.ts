@@ -27,35 +27,44 @@ const byStatus = (status: number): ModelError => {
   return new ModelError("unavailable", "Gemini is not responding right now.");
 };
 
-/** Server only. Errors never include the prompt, the reply or the key. */
+interface GeminiBody {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+  usageMetadata?: { totalTokenCount?: number };
+}
+
+/**
+ * Server only. Errors never include the prompt, the reply or the key.
+ * If Gemini answers 400 to the constrained request (for example a schema keyword or thinking setting
+ * it does not accept), it asks once more for plain JSON with the schema in the instructions.
+ * Every reply is still validated by code, so the fallback loosens the transport, not the checks.
+ */
 export function geminiModel(apiKey: string, model: string): ModelCall {
   return async (prompt, schema, timeoutMs) => {
-    let res: Response;
-    let body: {
-      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
-      usageMetadata?: { totalTokenCount?: number };
-    };
-    try {
-      res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
+    const deadline = Date.now() + timeoutMs;
+    const post = (constrained: boolean) =>
+      fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: prompt.system }] },
+          systemInstruction: { parts: [{ text: constrained ? prompt.system : `${prompt.system}\n\nReturn only JSON that matches this JSON Schema:\n${JSON.stringify(schema)}` }] },
           contents: [{ role: "user", parts: [{ text: prompt.user }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            responseJsonSchema: schema,
             maxOutputTokens: 16_000,
-            ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+            ...(constrained ? { responseJsonSchema: schema, ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" } } : {}) } : {}),
           },
         }),
       });
+    let body: GeminiBody;
+    try {
+      let res = await post(true);
+      if (res.status === 400) res = await post(false);
       if (!res.ok) throw byStatus(res.status);
       body = await res.json();
     } catch (e) {
       if (e instanceof ModelError) throw e;
-      if (e instanceof Error && e.name === "TimeoutError") throw new ModelError("timeout", "Gemini took too long to reply.");
+      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new ModelError("timeout", "Gemini took too long to reply.");
       throw new ModelError("unavailable", "Gemini could not be reached.");
     }
     const text = (body.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");

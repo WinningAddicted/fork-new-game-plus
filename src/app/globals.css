@@ -1,26 +1,47 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-night: #101a36;
+  --color-vault: #182449;
+  --color-slate: #223160;
+  --color-rule: #3a4a7d;
+  --color-vellum: #f0e9d8;
+  --color-dusk: #b4bdd9;
+  --color-gold: #e6b54d;
+  --color-moss: #86c48e;
+  --color-ember: #f0806f;
+  --color-lapis: #9db8f5;
+  --font-display: "Grenze Gotisch Variable", "Mukta", serif;
+  --font-body: "Alegreya Sans", "Mukta", "Segoe UI", sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@layer base {
+  html { background: var(--color-night); scroll-padding-top: 6rem; }
+  body { background: var(--color-night); color: var(--color-vellum); font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 500; line-height: 1.08; text-wrap: balance; }
+  h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); }
+  h2 { font-size: 2.125rem; }
+  h3 { font-size: 1.5rem; }
+  :focus-visible { outline: 3px solid var(--color-gold); outline-offset: 2px; }
+  button, select, input[type="checkbox"], input[type="radio"], input[type="range"], summary, label:has(input) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  input[type="range"] { accent-color: var(--color-gold); width: 100%; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--color-gold); width: 1.125rem; height: 1.125rem; }
+  dialog::backdrop { background: rgb(8 13 30 / 0.75); }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.375rem 1rem; font-weight: 700; border: 1px solid var(--color-rule); border-radius: 3px; background: transparent; color: var(--color-vellum); }
+  .btn:hover:not(:disabled) { background: var(--color-slate); }
+  .btn-main { background: var(--color-gold); border-color: var(--color-gold); color: var(--color-night); }
+  .btn-main:hover:not(:disabled) { background: #f3cb74; }
+  .btn-small { min-height: 2.25rem; padding: 0.125rem 0.625rem; font-size: 1rem; font-weight: 500; }
+  .field { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; background: var(--color-night); border: 1px solid #6476b0; border-radius: 3px; color: var(--color-vellum); }
+  .field::placeholder { color: #95a0c4; }
+  .note { color: var(--color-dusk); max-width: 70ch; }
+  .measure { max-width: 68ch; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

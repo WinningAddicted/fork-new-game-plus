@@ -1,5 +1,5 @@
 {
-  "name": "fork-new-game-plus",
+  "name": "fork-new-game-plus", "description": "Evidence-based year-in-review RPG with an independent AI judge",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:models": "node scripts/check-models.mjs",
+    "test:live": "vitest run --config vitest.live.config.mts"
   },
   "dependencies": {
     "@fontsource-variable/grenze-gotisch": "^5.3.1",

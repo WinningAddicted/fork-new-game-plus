@@ -160,3 +160,5 @@ export function findBosses(records: EvidenceRecord[], stats: YearStats): Boss[] 
     return evidence.length >= 2 || (evidence.length === 1 && heavy) ? [{ month: m.month, evidence, workHours: round(m.workHours), typical: round(typical) }] : [];
   });
 }
+
+export const formatMonthSummary = (m: MonthStats) => `${m.records} records, ${round(m.workHours)} recorded work hours, ${m.milestones.length} milestones.`;

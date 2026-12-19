@@ -33,7 +33,7 @@ async function readBody(req: Request, limit: number): Promise<string | null> {
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return fail(403, "Requests must come from this site.");
-  const { apiKey, generatorModel, judgeModel } = aiConfig();
+  const { apiKey, generatorModel, judgeModel, judgeTimeoutMs } = aiConfig();
   if (!apiKey) return fail(503, "AI is not set up on this server yet. Everything that does not use AI still works.");
 
   const body = await readBody(req, AI_LIMITS.bodyBytes);
@@ -69,6 +69,7 @@ export async function POST(req: Request) {
           generator: geminiModel(apiKey, generatorModel),
           judge: geminiModel(apiKey, judgeModel),
           models: { generator: generatorModel, judge: judgeModel },
+          judgeTimeoutMs,
           onStage: (stage) => send({ stage }),
         });
         const { metrics, status } = outcome;

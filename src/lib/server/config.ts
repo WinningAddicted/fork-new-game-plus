@@ -9,5 +9,6 @@ export function aiConfig() {
     apiKey,
     generatorModel: process.env.GEMINI_GENERATOR_MODEL?.trim() || DEFAULTS.generator,
     judgeModel: process.env.GEMINI_JUDGE_MODEL?.trim() || DEFAULTS.judge,
+    judgeTimeoutMs: Math.min(30_000, Math.max(2_000, Number(process.env.GEMINI_JUDGE_TIMEOUT_MS) || 8_000)),
   };
 }

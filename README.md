@@ -1,36 +1,133 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FORK: NEW GAME+
 
-## Getting Started
+**Challenge vertical: Year-in-Review Analyst.**
+Turn a person's or team's real records into an honest, evidence-backed review of the year, test other choices, and leave with a realistic plan for the next one.
 
-First, run the development server:
+> Your year was a story. Now discover the choices that shape the next one.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What it does
+
+You import journals, calendars, expense and activity CSVs, project logs, retrospectives or pasted notes. The app builds three views of the same year and looks for where they disagree:
+
+| Mirror | Built from |
+|---|---|
+| Intended | goals, resolutions, stated priorities |
+| Recorded | calendar, projects, activity, expenses |
+| Remembered | journal, retrospectives, your corrections |
+
+Three stages share one workspace:
+
+- **Replay** shows what happened: a year map with boss months, a memory check (you guess, then the records answer), a character sheet where every stat says whether it is observed, self-reported or unknown, and AI insights that each cite specific records.
+- **Fork** shows what could have happened: a deterministic simulation with sliders for meetings, late work, exercise, spending, learning and personal time. Labelled *SIMULATED — NOT A PREDICTION*.
+- **New Game+** shows what next: a plan (priorities, habits, risks, milestones, early-warning signs, a 30-day start) and a quest log. Each item says whether it rests on records, a goal or an assumption.
+
+Beside all three sits the **Oracle**, where you can ask anything in English, Hindi or Hinglish, challenge a conclusion, add missing context, or change the app's state ("reduce meeting load by 30%", "seal my Wealth stat"). **Story** writes a shareable version from records you marked Shareable only.
+
+## How it works
+
+Code owns everything that must be right. The AI interprets, discovers and explains.
+
+```
+records ─ ingest ─▶ evidence (E1, E2…) + privacy label
+                         │
+  question ─▶ 1 permission filter ─▶ 2 retrieval (TF-IDF, month/type filters) + calculated facts (S-…)
+                         │
+                   3 Gemini Generator  → structured JSON, claims tagged observation / interpretation / unknown
+                         │
+                   4 code validation   → schema, citation IDs exist, every number traceable, privacy, size
+                         │
+                   5 Gemini Judge      → separate model, 8 checks, PASS / REPAIR / ABSTAIN
+                         │
+                   6 one repair at most (specific criticism → regenerate → revalidate → rejudge)
+                         │
+                   7 deliver with citations and Judge badge, or withhold with the reason
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- A response that fails code validation never reaches the Judge, and the Judge cannot waive a code failure.
+- The Judge only ever sees records the person has authorised. Excluded records are not sendable at all: the request schema has no legal value for them. Story requests accept Shareable evidence only.
+- The Judge fails closed. A malformed verdict, a timeout, a quota error or an unavailable provider all withhold the answer and say why. Nothing is substituted.
+- A PASS that contradicts the Judge's own findings is downgraded to REPAIR.
+- Code lowers (never raises) the model's stated confidence to fit how much independent evidence it cites.
+- Deterministic answers (totals, peak months) are computed by code and labelled "No AI was used".
+- "See the AI call" shows the real instructions, input and response for each Generator and Judge call. Responses that failed verification are hidden from that view.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Where GenAI is used (all Google Gemini, server side)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Feature | Model role | Judged |
+|---|---|---|
+| Year analysis: insights and intent-versus-record reconciliation | Generator | Yes |
+| Oracle answers to questions, and proposed state changes | Generator | Yes |
+| Challenge and revision of an insight | Generator | Yes |
+| Next-year plan | Generator | Yes |
+| Shareable story | Generator | Yes, with Shareable evidence only |
+| Review of each of the above | Judge | n/a |
 
-## Learn More
+Not AI, by design: parsing, dates, totals, retrieval, privacy permissions, citation checks, simulation maths, endings, quests state, export filtering.
 
-To learn more about Next.js, take a look at the following resources:
+### Privacy and data
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- No login and no database. Records live in this browser's IndexedDB, **unencrypted**, and are lost if site data is cleared.
+- Before the first AI request the app explains what is sent, to whom, and asks for consent. "Delete my data" clears local data. It cannot delete anything Google has received.
+- Privacy states per record: **Shareable**, **Private analysis only** (never in a story), **Excluded** (never sent). Months, stats and insights can also be sealed out of the story.
+- Story pipeline: shareable records only, contact details masked, generated, validated, judged on shareable evidence, then a **local scan** compares the text with every withheld record for copied phrases, names and amounts. Sharing stays blocked until the scan is clean and you approve. The scan can miss a paraphrase, so the app says so.
+- Uploaded text is untrusted data. It is escaped inside a delimited data block and the prompts say it is never an instruction.
+- The API key is read only on the server. Requests must come from the site's own origin, are size-limited, schema-validated and rate-limited. Logs hold task names, status, timings and token counts, never content.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run it
 
-## Deploy on Vercel
+```bash
+npm install
+cp .env.example .env.local     # then add GEMINI_API_KEY
+npm run check:models           # confirms the key and both model IDs with a real call each
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Server only. Never prefix with `NEXT_PUBLIC_`. |
+| `GEMINI_GENERATOR_MODEL` | Default `gemini-3.8-flash` |
+| `GEMINI_JUDGE_MODEL` | Default `gemini-3.5-flash-lite` |
+| `GEMINI_JUDGE_TIMEOUT_MS` | Default 8000. The Judge fails closed on timeout. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Optional Upstash Redis for shared rate limits |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Without a key the app still runs. Import, coverage, statistics, the memory check, character sheet, simulation, quests and direct commands all work. AI buttons are disabled with an explanation.
+
+### Tests
+
+```bash
+npm test                # 93 unit and integration tests, no network
+npm run typecheck && npm run lint && npm run build
+npm run test:live       # real Gemini Generator and Judge on the demo data; needs GEMINI_API_KEY
+```
+
+`test:live` prints per-task verdicts, latencies and token counts. A withheld result is a valid outcome and is reported, not hidden.
+
+### Deploying
+
+Import the repository into Vercel, set `GEMINI_API_KEY` in Project Settings, deploy. Process-local rate limits do not hold across serverless instances. For a public deployment, add a shared store (Upstash via the Vercel Marketplace sets the `KV_*` variables) or a Vercel Firewall rate-limit rule on `/api/ai`. `/api/status` reports whether a shared limiter is active.
+
+## Assumptions and limits
+
+- A calendar entry is not completed work, activity is not productivity, spending is not wealth, meetings are not relationships, and a missing record is not inactivity. The prompts, validators and character sheet are built around that. Health, wealth, relationships and energy stay **Unknown** unless you rate them yourself.
+- Hours come from the `duration` column or calendar start and end times. Work you never recorded is missing from every total.
+- A "boss month" needs your own words about difficulty, not only a busy calendar. The simulation's "heavy month" means 1.25 times your typical month. Both rules are shown in the app.
+- The simulation applies each change evenly to every month and moves a share of freed hours into focused work, a share you control. It models arithmetic, not people.
+- Ambiguous dates (03/04/2026), impossible dates, unreadable numbers and out-of-year records are held back and shown for review. Rows that cannot be parsed are listed, never dropped silently.
+- Demo data is synthetic, labelled **DEMO DATA**, and goes through the same import path as uploaded files. Insights, answers and plans are always generated by the model from whatever is loaded.
+- Judge approval is quality control by a second model, not proof of truth.
+- Not built: PDF, image and voice import, embeddings, team collaboration, PDF export, a translated interface. Hindi and Hinglish work for questions and AI answers; buttons stay in English.
+
+## Layout
+
+```
+src/lib/ingest     parsing, dates, classification, demo loader
+src/lib/analytics  monthly statistics, facts, character sheet, simulation
+src/lib/privacy    permissions, story filter, local leak scan
+src/lib/retrieval  TF-IDF search, Hindi/Hinglish bridge, calculated answers, commands
+src/lib/ai         contract (zod), prompts, validators, pipeline, Gemini transport
+src/lib/server     config and rate limiting
+src/lib/client     workspace reducer, IndexedDB, request builders
+src/app/api        /api/ai (judged pipeline, streamed stages), /api/status
+src/components     screens
+tests              Vitest suites; tests/live runs against real Gemini
+```
