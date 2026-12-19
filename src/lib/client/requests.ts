@@ -28,9 +28,15 @@ const base = (ws: Workspace, task: Task, records: EvidenceRecord[], factsFrom: E
 const merge = (...lists: EvidenceRecord[][]) => [...new Map(lists.flat().map((r) => [r.id, r])).values()];
 const insightRefs = (ws: Workspace) => ws.insights.slice(0, 12).map((i) => ({ id: i.id, title: currentReading(i).title }));
 
+// spread() ranks goals, milestones, journals and retrospectives first, so a smaller cap than the
+// schema's own maximum still keeps everything with a story to tell; it only drops the generic
+// "Maker block"/"Status sync" calendar filler. A real year's worth of that filler was the biggest
+// thing bulking out the Generator's prompt, and so one of the biggest levers on how long it takes.
+const INSIGHTS_EVIDENCE = 55;
+
 export function insightsRequest(ws: Workspace): AiRequest {
   const records = analysable(ws.records);
-  return base(ws, "insights", spread(records, AI_LIMITS.evidence), records);
+  return base(ws, "insights", spread(records, INSIGHTS_EVIDENCE), records);
 }
 
 export function oracleRequest(ws: Workspace, question: string): AiRequest {
