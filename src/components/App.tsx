@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AnswerLanguage } from "@/lib/domain/types";
+import { hasSeenIntro, Intro } from "./Intro";
 import { Chronicle } from "./Story";
 import { Trail } from "./Trail";
 import { Memory } from "./Memory";
@@ -25,16 +26,24 @@ const VIEW: Record<StageId, (p: { go: (id: StageId) => void }) => React.ReactNod
 
 export function App() {
   return (
-    <StoreProvider start={(open) => <Start open={open} />} consent={(answer) => <Consent answer={answer} />}>
+    <StoreProvider start={(open) => <Gate><Start open={open} /></Gate>} consent={(answer) => <Consent answer={answer} />}>
       <Run />
     </StoreProvider>
   );
 }
 
+/** The introduction, shown once per browser before the very first Start screen. */
+function Gate({ children }: { children: React.ReactNode }) {
+  // Safe to read on first render: Gate only ever mounts after the workspace load effect elsewhere
+  // in the tree has already run, so this is always client-side.
+  const [show, setShow] = useState(() => !hasSeenIntro());
+  return show ? <Intro onDone={() => setShow(false)} /> : <>{children}</>;
+}
+
 function Run() {
   const { ws, dispatch, undo, canUndo } = useStore();
   const [stage, setStage] = useState<StageId>("guess");
-  const [panel, setPanel] = useState<null | "records" | "oracle" | "settings">(null);
+  const [panel, setPanel] = useState<null | "records" | "oracle" | "settings" | "intro">(null);
   const done = new Set(STAGES.filter((s) => isDone(s.id, ws)).map((s) => s.id));
   const finished = done.size;
 
@@ -80,7 +89,8 @@ function Run() {
         </div>
       )}
       {panel === "records" && <Dialog wide title="Records" onClose={() => setPanel(null)}><Records /></Dialog>}
-      {panel === "settings" && <Settings close={() => setPanel(null)} language={ws.language} setLanguage={(language) => dispatch({ do: "set", patch: { language } })} />}
+      {panel === "settings" && <Settings close={() => setPanel(null)} replayIntro={() => setPanel("intro")} language={ws.language} setLanguage={(language) => dispatch({ do: "set", patch: { language } })} />}
+      {panel === "intro" && <Intro onDone={() => setPanel(null)} />}
     </>
   );
 }
@@ -104,7 +114,7 @@ function Consent({ answer }: { answer: (ok: boolean) => void }) {
 
 const mean = (n: number[]) => (n.length ? `${(n.reduce((a, b) => a + b, 0) / n.length / 1000).toFixed(1)} s average` : "no calls yet");
 
-function Settings({ close, language, setLanguage }: { close: () => void; language: AnswerLanguage; setLanguage: (l: AnswerLanguage) => void }) {
+function Settings({ close, replayIntro, language, setLanguage }: { close: () => void; replayIntro: () => void; language: AnswerLanguage; setLanguage: (l: AnswerLanguage) => void }) {
   const { ws, dispatch, status, deleteAll } = useStore();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -118,6 +128,7 @@ function Settings({ close, language, setLanguage }: { close: () => void; languag
           </select>
           <span className="font-normal text-dusk">Buttons stay in English, and evidence always keeps its original wording.</span>
         </label>
+        <section><h3>How to play</h3><button type="button" className="btn btn-small mt-1" onClick={replayIntro}>Watch the introduction again</button></section>
         <section><h3>Your data</h3><ul className="mt-1 list-disc space-y-1 pl-5">{DISCLOSURE.map((d) => <li key={d}>{d}</li>)}</ul>
           {ws.consentAt && <button type="button" className="btn btn-small mt-3" onClick={() => dispatch({ do: "set", patch: { consentAt: null } })}>Withdraw AI consent</button>}
         </section>

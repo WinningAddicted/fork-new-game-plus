@@ -9,6 +9,7 @@ import { monthOf } from "@/lib/ingest/dates";
 import { Citations, useYear } from "./Evidence";
 import type { StageId } from "./run";
 import { Choice } from "./Stage";
+import { Sparkle, Spirit, type SpiritMood } from "./Spirit";
 import { useStore } from "./store";
 import { BasisTag, formatNumber } from "./ui";
 
@@ -27,6 +28,7 @@ export function Trail({ go }: { go: (id: StageId) => void }) {
     return END;
   })();
   const [viewing, setViewing] = useState(() => (ws.simulation.finished ? END : Math.min(reach, 12)));
+  const [hops, setHops] = useState(0);
 
   if (!records.length) {
     return (
@@ -38,8 +40,10 @@ export function Trail({ go }: { go: (id: StageId) => void }) {
 
   const input = { ...DEFAULT_SIMULATION, ...ws.simulation, picks };
   const result = simulate(stats, input);
-  const setPick = (month: number, o: TrailOption) =>
+  const setPick = (month: number, o: TrailOption) => {
     dispatch({ do: "simulation", patch: { picks: { ...picks, [month]: { id: o.id, label: o.label, changes: o.changes } satisfies TrailPick }, finished: false } });
+    setHops((n) => n + 1);
+  };
   const move = (to: number) => {
     setViewing(to);
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -51,12 +55,13 @@ export function Trail({ go }: { go: (id: StageId) => void }) {
   const restart = () => {
     dispatch({ do: "simulation", patch: { picks: {}, finished: false } });
     setViewing(1);
+    setHops(0);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   return (
     <>
-      <Hud viewing={viewing} reach={reach} picks={picks} result={result} move={move} />
+      <Hud viewing={viewing} reach={reach} picks={picks} result={result} move={move} hops={hops} />
       {viewing === END ? (
         <JourneyEnd result={result} picks={picks} restart={restart} go={go} />
       ) : (
@@ -67,7 +72,7 @@ export function Trail({ go }: { go: (id: StageId) => void }) {
 }
 
 /** The year as a road: twelve stops, the ridge of recorded hours behind them, and your own line on top. */
-function Hud({ viewing, reach, picks, result, move }: { viewing: number; reach: number; picks: Record<number, TrailPick>; result: SimulationResult; move: (m: number) => void }) {
+function Hud({ viewing, reach, picks, result, move, hops }: { viewing: number; reach: number; picks: Record<number, TrailPick>; result: SimulationResult; move: (m: number) => void; hops: number }) {
   const W = 480;
   const H = 70;
   const max = Math.max(1, ...result.months.flatMap((m) => [m.baselineWork, m.projectedWork]));
@@ -75,8 +80,14 @@ function Hud({ viewing, reach, picks, result, move }: { viewing: number; reach: 
   const line = (pick: (m: SimulationResult["months"][number]) => number) =>
     result.months.map((m, i) => `${i ? "L" : "M"}${x(i)} ${H - 8 - (pick(m) / max) * (H - 18)}`).join(" ");
   const moved = Object.values(picks).filter((p) => p.id !== "stay").length;
+  const better = result.projectedWork < result.baselineWork;
+  const mood: SpiritMood = hops === 0 ? "idle" : better ? "happy" : result.projectedWork > result.baselineWork ? "thinking" : "idle";
   return (
     <section aria-label="Your progress along the trail" className="panel mb-8 p-4">
+      <div className="mb-2 flex items-center gap-3">
+        <span key={hops} className={hops > 0 ? "spirit-hop" : ""}><Spirit mood={mood} size={40} bob={hops === 0} /></span>
+        <p className="text-dusk">{hops === 0 ? "Choose at each stop and I’ll keep track of how the year bends." : better ? "Lighter so far. Keep going." : "Noted. Let’s see how the rest of the year goes."}</p>
+      </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" preserveAspectRatio="none" role="img" aria-label={`Recorded work hours by month, and the simulated line after your ${moved} changes. Recorded total ${formatNumber(result.baselineWork)} hours, simulated ${formatNumber(result.projectedWork)}.`}>
         {viewing <= 12 && <rect x={viewing * (W / 12) - W / 12} y={0} width={W / 12} height={H} fill="var(--color-gold)" opacity="0.16" />}
         <path d={line((m) => m.baselineWork)} fill="none" stroke="var(--color-lapis)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -141,7 +152,7 @@ function Stop({ month, input, picks, setPick, move, finish }: { month: number; i
   const delta = effect ? effect.projectedWork - effect.baselineWork : 0;
 
   return (
-    <article>
+    <article className="stop-arrive">
       <header className="mb-6">
         <p className="numeral">STOP {month} OF 12</p>
         <h1 className="mt-1">{monthName(month)}</h1>
@@ -188,7 +199,8 @@ function Stop({ month, input, picks, setPick, move, finish }: { month: number; i
       )}
 
       {effect && chosen && (
-        <section className="panel-result mt-6 p-5" aria-live="polite">
+        <section key={chosen.id} className="panel-result relative mt-6 overflow-hidden p-5" aria-live="polite">
+          {chosen.id !== "stay" && <Sparkle />}
           <p className="numeral">WHAT THAT DOES</p>
           {chosen.id === "stay" ? (
             <p className="mt-2 text-xl">You live {monthName(month)} as it happened: <span className="tabular font-bold">{formatNumber(effect.baselineWork)}</span> work hours.</p>
@@ -229,9 +241,11 @@ function JourneyEnd({ result, picks, restart, go }: { result: SimulationResult; 
   const changed = Object.entries(picks).filter(([, p]) => p.id !== "stay");
   const same = result.ending === recorded.ending;
   return (
-    <article>
-      <header className="mb-6">
-        <p className="numeral">THE END OF THE TRAIL</p>
+    <article className="stop-arrive">
+      <header className="relative mb-6 overflow-hidden">
+        <Sparkle />
+        <div className="spirit-pop"><Spirit mood="happy" size={72} /></div>
+        <p className="numeral mt-3">THE END OF THE TRAIL</p>
         <h1 className="mt-1">{result.ending}</h1>
         <p className="measure mt-3 text-xl text-dusk">{changed.length ? "That is how your year would have ended with the choices you made." : "You stayed the course at every stop, so the year ends just as it was recorded."}</p>
       </header>

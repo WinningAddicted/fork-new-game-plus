@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { capStrength, validateOutput } from "./validate";
+import { capStrength, relabelCauses, validateOutput } from "./validate";
 import { describeIssues, generatorPrompt, judgePrompt, repairPrompt, type Prompt } from "./prompts";
 import { judgeOutput, OUTPUTS, toGeminiSchema, type AiOutcome, type AiRequest, type AnyOutput, type CallMetrics, type CallTrace, type JudgeOutput, type Outputs, type Stage } from "./contract";
 import { ModelError, type ModelCall } from "./model";
@@ -15,7 +15,8 @@ export interface PipelineDeps {
 
 export const MIN_EVIDENCE: Record<AiRequest["task"], number> = { insights: 5, oracle: 1, challenge: 1, plan: 5, story: 3 };
 
-const REQUIRED_CHECKS = ["evidence_support", "citation_validity", "numerical_consistency", "uncertainty_calibration", "privacy_compliance", "internal_consistency"] as const;
+/** The checks that can stop an answer. The others are advice the person can read but that never block. */
+const REQUIRED_CHECKS = ["evidence_support", "citation_validity", "numerical_consistency", "privacy_compliance"] as const;
 
 const UNVERIFIED = "[Candidate withheld here because it did not pass verification]";
 
@@ -33,11 +34,16 @@ function redactUnverified(trace: CallTrace[]): CallTrace[] {
 
 class JudgeFailure extends Error {}
 
-/** A PASS that contradicts the Judge's own findings is not a pass. */
+/**
+ * The Judge is lenient about style and nitpicks, never about fabrication. Only a failed core check, a hard
+ * failure, a bad reference or a privacy problem blocks an answer; a PASS that contradicts those is not a pass,
+ * and a REPAIR with none of them is only advice.
+ */
 export function settleVerdict(j: JudgeOutput): JudgeOutput {
-  const contradicted =
-    REQUIRED_CHECKS.some((c) => !j.checks[c].pass) || j.hardFailures.length + j.unsupportedClaims.length + j.invalidReferences.length + j.privacyViolations.length > 0;
-  return j.verdict === "PASS" && contradicted ? { ...j, verdict: "REPAIR" } : j;
+  const blocked = REQUIRED_CHECKS.some((c) => !j.checks[c].pass) || j.hardFailures.length + j.invalidReferences.length + j.privacyViolations.length > 0;
+  if (j.verdict === "PASS") return blocked ? { ...j, verdict: "REPAIR" } : j;
+  if (j.verdict === "REPAIR" && !blocked) return { ...j, verdict: "PASS" };
+  return j;
 }
 
 const judgeProblems = (j: JudgeOutput) =>
@@ -49,11 +55,11 @@ const judgeProblems = (j: JudgeOutput) =>
 function calibrate(req: AiRequest, output: AnyOutput): AnyOutput {
   if (req.task === "insights") {
     const { insights } = output as Outputs["insights"];
-    return { insights: insights.map((i) => ({ ...i, strength: capStrength(i.strength, i.evidenceIds, req) })) };
+    return { insights: insights.map((i) => ({ ...i, claims: relabelCauses(i.claims, req), strength: capStrength(i.strength, i.evidenceIds, req) })) };
   }
   if (req.task === "oracle" || req.task === "challenge") {
     const o = output as Outputs["oracle"] | Outputs["challenge"];
-    return { ...o, strength: capStrength(o.strength, o.evidenceIds, req) };
+    return { ...o, claims: relabelCauses(o.claims, req), strength: capStrength(o.strength, o.evidenceIds, req) };
   }
   return output;
 }

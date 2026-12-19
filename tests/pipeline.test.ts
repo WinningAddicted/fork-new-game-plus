@@ -35,8 +35,34 @@ describe("delivery", () => {
   });
 });
 
+describe("leniency", () => {
+  const cause = oracle({ claims: [{ text: "Meetings caused your exhaustion.", kind: "observation", evidenceIds: ["E1", "E2"] }] });
+  it("relabels a cause stated as fact as an interpretation instead of rejecting it", async () => {
+    const { outcome, g } = await run([cause], [verdict()]);
+    expect(g.prompts).toHaveLength(1);
+    expect(outcome).toMatchObject({ status: "delivered", result: { claims: [{ kind: "interpretation" }] } });
+  });
+  it("lets a REPAIR with no hard failure through as advice", async () => {
+    const { outcome } = await run([oracle()], [verdict({ verdict: "REPAIR", missingCaveats: ["could add a caveat"] })]);
+    expect(outcome.status).toBe("delivered");
+  });
+  it("does not block on the advisory checks", async () => {
+    const soft = verdict();
+    soft.checks.uncertainty_calibration = { pass: false, note: "a little confident" };
+    soft.checks.internal_consistency = { pass: false, note: "minor" };
+    expect((await run([oracle()], [soft])).outcome.status).toBe("delivered");
+  });
+  it("still blocks a failed core check, a hard failure or a bad reference", async () => {
+    const core = verdict();
+    core.checks.numerical_consistency = { pass: false, note: "wrong" };
+    for (const bad of [core, verdict({ hardFailures: ["made up"] }), verdict({ invalidReferences: ["E99"] })]) {
+      expect((await run([oracle(), oracle()], [bad, bad])).outcome.status).toBe("withheld");
+    }
+  });
+});
+
 describe("repair", () => {
-  it.each([["a fabricated citation", fabricated], ["a wrong number", wrongNumber], ["a cause stated as fact", oracle({ claims: [{ text: "Meetings caused your exhaustion.", kind: "observation", evidenceIds: ["E1", "E2"] }] })]])(
+  it.each([["a fabricated citation", fabricated], ["a wrong number", wrongNumber]])(
     "never sends %s to the Judge, and delivers the repaired answer", async (_, bad) => {
       const { outcome, g, j } = await run([bad, oracle()], [verdict()]);
       expect(outcome).toMatchObject({ status: "delivered", judge: { repaired: true } });
@@ -44,12 +70,12 @@ describe("repair", () => {
       expect(j.prompts).toHaveLength(1);
     });
   it("passes the Judge's criticism to the Generator", async () => {
-    const { outcome, g } = await run([oracle(), oracle()], [verdict({ verdict: "REPAIR", repairInstructions: "Remove the exhaustion claim" }), verdict()]);
+    const { outcome, g } = await run([oracle(), oracle()], [verdict({ verdict: "REPAIR", hardFailures: ["exhaustion is not in the records"], repairInstructions: "Remove the exhaustion claim" }), verdict()]);
     expect(outcome.status).toBe("delivered");
     expect(g.prompts[1]).toContain("Remove the exhaustion claim");
   });
   it("withholds after one failed repair and never tries twice", async () => {
-    const byJudge = await run([oracle(), oracle()], [verdict({ verdict: "REPAIR" }), verdict({ verdict: "REPAIR" })]);
+    const byJudge = await run([oracle(), oracle()], [verdict({ verdict: "REPAIR", hardFailures: ["x"] }), verdict({ verdict: "REPAIR", hardFailures: ["x"] })]);
     const byCode = await run([fabricated, fabricated], []);
     for (const { outcome, g } of [byJudge, byCode]) {
       expect(outcome).toMatchObject({ status: "withheld", repaired: true });
@@ -65,7 +91,7 @@ describe("repair", () => {
 describe("failing closed", () => {
   it("withholds when the Judge abstains", async () => expect((await run([oracle()], [verdict({ verdict: "ABSTAIN" })])).outcome.status).toBe("withheld"));
   it("does not accept a PASS that contradicts its own findings", async () => {
-    const odd = verdict({ unsupportedClaims: ["exhausted"] });
+    const odd = verdict({ hardFailures: ["exhausted is not in the records"] });
     expect((await run([oracle(), oracle()], [odd, odd])).outcome.status).toBe("withheld");
   });
   it("rejects malformed Generator JSON", async () => expect((await run(["{oops", "{oops"], [])).outcome.status).toBe("withheld"));
@@ -108,8 +134,12 @@ describe("privacy", () => {
 
 describe("validators", () => {
   it("reads numbers with separators and Devanagari digits, and skips IDs", () => expect(extractNumbers("E12 cost 1,20,000 and ३१ hours in Q3, S-meeting-08")).toEqual([120000, 31]));
-  it("requires a claim's number to come from what it cites", () => {
+  it("accepts a number found anywhere in the data, even if cited elsewhere", () => {
     const out = oracle({ claims: [{ text: "Meetings took 31 hours.", kind: "observation", evidenceIds: ["E1"] }] });
+    expect(validateOutput(aiRequest(), out)).toEqual([]);
+  });
+  it("still rejects a number that appears nowhere in the data", () => {
+    const out = oracle({ claims: [{ text: "Meetings took 4711 hours.", kind: "observation", evidenceIds: ["E1"] }] });
     expect(validateOutput(aiRequest(), out).map((i) => i.code)).toEqual(["number"]);
   });
   it("accepts a rounded number and a falling percentage", () => {

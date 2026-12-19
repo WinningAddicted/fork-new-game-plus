@@ -87,13 +87,9 @@ export function validateOutput(req: AiRequest, output: AnyOutput): ValidationIss
     const inline = [...p.text.matchAll(/\bE\d+\b/g)].map((m) => m[0]).filter((id) => !evidence.has(id));
     if (inline.length) issues.push({ code: "citation", message: `"${p.where}" mentions ${inline.join(", ")}, which was not provided.` });
 
-    const allowed = p.strict ? [...shared, ...p.ids.flatMap(numbersOf)] : all;
-    const wrong = extractNumbers(p.text).filter((n) => n !== p.ids.length && !numberAllowed(n, allowed));
-    if (wrong.length) issues.push({ code: "number", message: `"${p.where}" states ${[...new Set(wrong)].join(", ")}, which does not match ${p.strict ? "its cited items" : "the evidence or calculated facts"}.` });
-
-    if (p.observation && CAUSAL.test(p.text) && !p.ids.some((id) => CAUSAL.test(evidence.get(id)?.content ?? ""))) {
-      issues.push({ code: "causation", message: `"${p.where}" presents a cause as an observation: "${p.text.slice(0, 120)}"` });
-    }
+    // A number may come from anything sent, not only the items cited beside it. Invented numbers are still caught.
+    const wrong = extractNumbers(p.text).filter((n) => n !== p.ids.length && !numberAllowed(n, all));
+    if (wrong.length) issues.push({ code: "number", message: `"${p.where}" states ${[...new Set(wrong)].join(", ")}, which is not in the evidence or calculated facts.` });
   }
 
   const raw = JSON.stringify(output);
@@ -107,6 +103,14 @@ export function validateOutput(req: AiRequest, output: AnyOutput): ValidationIss
     if (n < 3 || n > 5) issues.push({ code: "structure", message: `The plan has ${n} priorities; it needs three to five.` });
   }
   return issues;
+}
+
+/** An observation that states a cause is relabelled an interpretation, unless a cited record says so itself. */
+export function relabelCauses(claims: Claim[], req: Pick<AiRequest, "evidence">): Claim[] {
+  const byId = new Map(req.evidence.map((e) => [e.id, e]));
+  return claims.map((c) =>
+    c.kind === "observation" && CAUSAL.test(c.text) && !c.evidenceIds.some((id) => CAUSAL.test(byId.get(id)?.content ?? "")) ? { ...c, kind: "interpretation" as const } : c,
+  );
 }
 
 /** Code caps confidence by how much independent evidence is cited. */
